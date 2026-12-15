@@ -6,6 +6,8 @@ const Dashboard: React.FC = () => {
   // Load only the current tenant's properties instead of a hardcoded list of every tenant's.
   const [properties, setProperties] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedProperty, setSelectedProperty] = useState('');
+  const [propertiesError, setPropertiesError] = useState('');
+  const [propertiesLoaded, setPropertiesLoaded] = useState(false);
 
   useEffect(() => {
     SecureAPI.getDashboardProperties()
@@ -13,7 +15,11 @@ const Dashboard: React.FC = () => {
         setProperties(list);
         if (list.length > 0) setSelectedProperty(list[0].id);
       })
-      .catch((err) => console.error('Failed to load properties', err));
+      .catch((err) => {
+        console.error('Failed to load properties', err);
+        setPropertiesError('Could not load your properties. Please refresh to try again.');
+      })
+      .finally(() => setPropertiesLoaded(true));
   }, []);
 
   return (
@@ -50,6 +56,12 @@ const Dashboard: React.FC = () => {
           </div>
 
           <div className="space-y-6">
+            {propertiesError && (
+              <div className="p-4 text-red-500 bg-red-50 rounded-lg">{propertiesError}</div>
+            )}
+            {!propertiesError && propertiesLoaded && properties.length === 0 && (
+              <div className="p-4 text-gray-600 bg-gray-50 rounded-lg">No properties found for your account.</div>
+            )}
             {selectedProperty && <RevenueSummary propertyId={selectedProperty} />}
           </div>
         </div>

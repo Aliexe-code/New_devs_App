@@ -95,3 +95,14 @@ async def calculate_total_revenue(property_id: str, tenant_id: str) -> Dict[str,
         "currency": "USD",
         "count": row.reservation_count if row else 0,
     }
+
+
+async def list_properties(tenant_id: str) -> list[Dict[str, Any]]:
+    """Properties owned by this tenant only."""
+    pool = await _get_db_pool()
+    async with await pool.get_session() as session:
+        rows = (await session.execute(
+            text("SELECT id, name, timezone FROM properties WHERE tenant_id = :tenant_id ORDER BY id"),
+            {"tenant_id": tenant_id},
+        )).fetchall()
+    return [{"id": r.id, "name": r.name, "timezone": r.timezone} for r in rows]

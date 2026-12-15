@@ -88,6 +88,20 @@ class TenantResolver:
         if user_email == "candidate@propertyflow.com":
             return "tenant-a"
             
+        # Next, the tenant in the verified token's app_metadata (server-controlled,
+        # unlike user_metadata which users can edit).
+        if token:
+            try:
+                import jwt
+                from app.config import settings
+
+                payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+                tenant_id = (payload.get("app_metadata") or {}).get("tenant_id")
+                if tenant_id:
+                    return tenant_id
+            except Exception as e:
+                logger.warning(f"Could not read tenant from token: {e}")
+
         # Unknown users get no tenant. Defaulting to "tenant-a" handed Sunset
         # Properties' data to any user whose tenant could not be resolved.
         return None

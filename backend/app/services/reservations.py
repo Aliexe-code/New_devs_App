@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, Any
@@ -8,19 +9,24 @@ from sqlalchemy import text
 CENTS = Decimal("0.01")
 
 _db_pool = None
+_db_pool_lock = asyncio.Lock()
 
 
 async def _get_db_pool():
     """Return one shared pool instead of building a new engine on every request."""
     global _db_pool
-    if _db_pool is None:
-        from app.core.database_pool import DatabasePool
+    if _db_pool is not None:
+        return _db_pool
+    # Lock so concurrent first requests don't each create (and leak) an engine.
+    async with _db_pool_lock:
+        if _db_pool is None:
+            from app.core.database_pool import DatabasePool
 
-        pool = DatabasePool()
-        await pool.initialize()
-        if not pool.session_factory:
-            raise RuntimeError("Database pool not available")
-        _db_pool = pool
+            pool = DatabasePool()
+            await pool.initialize()
+            if not pool.session_factory:
+                raise RuntimeError("Database pool not available")
+            _db_pool = pool
     return _db_pool
 
 

@@ -16,7 +16,10 @@ class DatabasePool:
             # Create async engine with connection pooling
             # Settings has no supabase_db_* fields, so the old URL raised AttributeError
             # and the pool never started. Use the configured DATABASE_URL instead.
-            database_url = settings.database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+            from sqlalchemy.engine import make_url
+
+            # Handles postgres://, postgresql:// and other driver prefixes.
+            database_url = make_url(settings.database_url).set(drivername="postgresql+asyncpg")
 
             # QueuePool is sync-only; async engines use AsyncAdaptedQueuePool by default.
             self.engine = create_async_engine(

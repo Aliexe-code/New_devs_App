@@ -38,12 +38,14 @@ async def get_dashboard_summary(
         raise HTTPException(status_code=503, detail="Revenue data temporarily unavailable") from e
     
     # 'total' is already rounded to cents as a Decimal string; convert only for JSON.
-    total_revenue = float(revenue_data['total'])
+    total = revenue_data['total']
+    total_revenue = float(total) if total is not None else None
     
     return {
         "property_id": revenue_data['property_id'],
         "total_revenue": total_revenue,
         "total_revenue_str": revenue_data['total'],
         "currency": revenue_data['currency'],
+        "totals_by_currency": revenue_data.get('totals_by_currency'),
         "reservations_count": revenue_data['count']
     }

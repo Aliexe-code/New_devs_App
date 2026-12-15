@@ -84,22 +84,40 @@ async def calculate_total_revenue(property_id: str, tenant_id: str) -> Dict[str,
     """
     pool = await _get_db_pool()
     async with await pool.get_session() as session:
-        result = await session.execute(text("""
+        # Group by currency so amounts in different currencies are never added together.
+        rows = (await session.execute(text("""
             SELECT
-                SUM(total_amount) as total_revenue,
-                COUNT(*) as reservation_count
+                COALESCE(currency, 'USD') AS currency,
+                SUM(total_amount) AS total_revenue,
+                COUNT(*) AS reservation_count
             FROM reservations
             WHERE property_id = :property_id AND tenant_id = :tenant_id
-        """), {"property_id": property_id, "tenant_id": tenant_id})
-        row = result.fetchone()
+            GROUP BY COALESCE(currency, 'USD')
+            ORDER BY 1
+        """), {"property_id": property_id, "tenant_id": tenant_id})).fetchall()
 
+    by_currency = {r.currency: str(to_money(r.total_revenue)) for r in rows}
+    count = sum(r.reservation_count for r in rows)
+
+    if len(rows) > 1:
+        # No exchange rates in the system: report each currency separately instead of a wrong sum.
+        return {
+            "property_id": property_id,
+            "tenant_id": tenant_id,
+            "total": None,
+            "currency": "MIXED",
+            "totals_by_currency": by_currency,
+            "count": count,
+        }
+
+    currency = rows[0].currency if rows else "USD"
     # Sum the exact NUMERIC(10,3) values first, round to cents once at the end.
     return {
         "property_id": property_id,
         "tenant_id": tenant_id,
-        "total": str(to_money(row.total_revenue if row else 0)),
-        "currency": "USD",
-        "count": row.reservation_count if row else 0,
+        "total": by_currency.get(currency, "0.00"),
+        "currency": currency,
+        "count": count,
     }
 
 

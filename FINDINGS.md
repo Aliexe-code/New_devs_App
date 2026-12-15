@@ -20,6 +20,7 @@ The seed data has some important details:
 | 4 | Sunset's March totals off (timezone) | Monthly revenue used naive `datetime(year, month, 1)`, i.e. UTC month boundaries, so the Paris check-in at 00:30 on March 1 counted as February | Month bounds are built in the **property's timezone** (`properties.timezone`) with `zoneinfo` | `backend/app/services/reservations.py` (`month_bounds_utc`, `calculate_monthly_revenue`) |
 | 5 | Totals "a few cents off" | 3-decimal amounts were turned into `float` and rounded in JS with `Math.round(x*100)/100`, which suffers from binary float error | Sum exact `NUMERIC` values, then round once to cents with `Decimal.quantize(ROUND_HALF_UP)`. API also returns `total_revenue_str` | `reservations.py`, `dashboard.py` |
 | 6 | Clients see each other's property names | `Dashboard.tsx` hardcoded all 5 properties for every client (Ocean's prop-001 was labelled "Beach House Alpha") | New tenant-scoped `GET /api/v1/dashboard/properties`; the dropdown loads from it | `dashboard.py`, `Dashboard.tsx`, `secureApi.ts` |
+| 8 | Totals always labelled USD | `reservations.currency` was ignored: every amount was summed and labelled `USD` | Group by currency. A single currency is labelled correctly; mixed currencies are returned per currency instead of being added together | `reservations.py`, `dashboard.py` |
 | 7 | Unknown users get Sunset's data | `TenantResolver.resolve_tenant_id` defaulted to `"tenant-a"`, and the summary endpoint fell back to `"default_tenant"` | Return no tenant and respond **403** | `backend/app/core/tenant_resolver.py`, `dashboard.py` |
 
 ## Expected numbers after the fix (all-time totals from seed)
@@ -35,6 +36,9 @@ The seed data has some important details:
 ## Verified against the running API
 Logged in as each client through `/api/v1/auth/login` and called `/dashboard/properties` and `/dashboard/summary`. Every total matches the table above. Ocean's `prop-001` returns 0.00 even right after Sunset loaded its `prop-001`, and Redis now holds separate keys (`revenue:tenant-a:prop-001`, `revenue:tenant-b:prop-001`). Monthly check for Sunset `prop-001`: March 2024 = 2250.00, Feb 2024 = 0.00.
 
+## Code review follow-ups
+After a code review I also: resolved the tenant from the verified token's `app_metadata` (not just hardcoded emails), locked pool creation against concurrent first requests, parsed `DATABASE_URL` with `make_url`, added error/empty states to the dashboard, cleared stale revenue errors, and awaited `get_session` in `get_db_session`.
+
 ## Tests
 `backend/tests/test_revenue_logic.py`: cent rounding (incl. 3.175 → 3.18), exact summing of 3-decimal amounts, the Paris vs UTC month boundary for `res-tz-1`, and the December year rollover.
 
@@ -47,6 +51,6 @@ cd backend && pip install pytest sqlalchemy && python -m pytest -q tests
 
 ## What I'd do with more time
 - Add a month/year selector to the dashboard that uses `calculate_monthly_revenue`
-- Handle currency properly (the API hardcodes `USD`; reservations have no currency column)
+- Currency conversion: mixed-currency properties are now reported per currency (`totals_by_currency`), but the UI only shows single-currency totals and there are no exchange rates
 - Add API tests with two tenants requesting the same `prop-001` to guard the cache key
 - Invalidate the revenue cache when reservations change
